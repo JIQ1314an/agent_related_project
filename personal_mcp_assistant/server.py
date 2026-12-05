@@ -2,7 +2,7 @@ import os
 import sqlite3
 import datetime
 
-# from demo_exercise.personal_mcp_assistan import config
+# from demo_exercise.personal_mcp_assistant import config
 import config
 from mcp.server.fastmcp import FastMCP
 import httpx

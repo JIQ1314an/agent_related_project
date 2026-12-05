@@ -272,7 +272,7 @@ span_sb.end(output=test_result)
 | 对比维度 | `main.py` | `eval_runner.py` |
 | --- | --- | --- |
 | **核心定位** | **单任务调试 / 交互入口** (Single Execution) | **批量评估 / Benchmark 入口** (Batch Evaluation) |
-| **主要功能** | 针对指定的单一代码文件或 Prompt 执行一次完整的 Bug 修复循环。 | 遍历数据集（如 HumanEval、MBPP 或自定义测试集），批量运行 Agent 并统计指标。 |
+| **主要功能** | 针对指定的单一代码文件或 Prompt 执行一次完整的 Bug 修复循环。 | 遍历自定义 JSON 测试集，批量运行 Agent 并统计指标。 |
 | **关注重点** | 关注单次修复的 Prompt 效果、详细日志、单步耗时与 Observability 追踪。 | 关注全局的 **Pass@1 成功率**、平均 Token 消耗、平均修复耗时与总 Cost。 |
 | **典型触发** | `python main.py` | `python eval_runner.py --dataset test_suite.json` |
 

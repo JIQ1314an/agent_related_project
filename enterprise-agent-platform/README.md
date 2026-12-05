@@ -8,7 +8,7 @@
                                  │ HTTP / REST
                     ┌────────────▼────────────┐
                     │     FastAPI Gateway     │
-                    │ (多租户/鉴权/限流/日志)  │
+                    │ (鉴权/限流/日志·租户隔离) │
                     └────────────┬────────────┘
                                  │ Dynamic State Graph
                     ┌────────────▼────────────┐
@@ -41,7 +41,7 @@
 ## ① 容器化基础设施编排
 Docker Compose 基础服务栈部署  
 
-初始化 PostgreSQL、Redis、Milvus、LangFuse 与 Prometheus 基础组件，确保数据持久化、租户缓存以及全链路 OpenTelemetry 追踪接入。
+初始化 PostgreSQL、Redis 与 Prometheus 基础组件（Milvus 与 LangFuse 单独部署接入），确保数据持久化、缓存与全链路追踪。
 
 
 ## ② 核心后端 Harness 与 Loop 控制引擎开发
@@ -55,15 +55,15 @@ JSON DSL 转换为 StateGraph
 编写工作流编译器，将前端或 API 提交的 JSON 配置动态编译为包含 LLM Node -> Validation Node -> Harness Tool Node -> Loop Decision Edge 的 LangGraph 
 
 ## ④ FastAPI API 网关与 MCP 注册中心整合
-多租户隔离与全链路日志记录
+轻量租户隔离与全链路日志记录
 
-构建带 X-Tenant-ID 请求头校验的多租户 API Gateway，接入 LangFuse SDK 实现 LLM 调用 Trace 采集，并暴露标准的 MCP Tool 注册与调用接口。
+构建带 X-Tenant-ID 请求头校验的 API Gateway（轻量隔离演示），接入 LangFuse SDK 实现 LLM 调用 Trace 采集，并暴露标准的 MCP Tool 注册与调用接口。
 
 
 ## ⑤ Streamlit 可视化控制台与高并发压测
 前端交互与 100 并发性能验收
 
-构建 Streamlit 前端，提供 JSON Workflow 编辑器、运行调试日志面板与 Trace 链接跳转；编写 Locust 压力测试脚本验证 100 并发下 P95 < 5s 的性能目标。
+构建 Streamlit 前端，提供 JSON Workflow 编辑器、运行调试日志面板与 Trace 链接跳转；编写 Locust 单机压力测试脚本（无真实流量；结果仅用于配置间相对比较，不构成生产性能承诺）。
 
 三、项目代码结构目录
 ```
