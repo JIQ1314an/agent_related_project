@@ -113,7 +113,16 @@ def _batch_hybrid_store(documents, embeddings):
     )
 
     # 2. 数据库底座初始化
+    # 2026-12-08 修复：删掉旧逻辑「先插一条占位文档再 delete」。
+    # 那个 delete 在 L0 留下删除标记，导致 Milvus 2.5 segment 视图不一致、集合永久卡 Loading。
+    # 现在让 langchain_milvus 自己建集合（它建的 schema 与它写入的字段天然匹配），
+    # 第一批数据直接通过 add_documents 写入，没有占位、没有 delete。
     _ensure_connections()
+    from pymilvus import has_collection
+    first_run = not has_collection(MILVUS_COLLECTION)
+    if first_run:
+        logger.info("🛠️ 首次运行：由 langchain_milvus 新建集合（无占位、无 delete）...")
+
     vector_store = Milvus(
         embedding_function=embeddings,
         connection_args={"host": MILVUS_HOST, "port": MILVUS_PORT},
@@ -123,27 +132,6 @@ def _batch_hybrid_store(documents, embeddings):
     es = Elasticsearch(ES_URL)
     if not es.indices.exists(index=ES_INDEX):
         es.indices.create(index=ES_INDEX)
-
-    # ================= 3. Milvus Schema 首次初始化保障 =================
-    if not vector_store.client.has_collection(collection_name=MILVUS_COLLECTION):
-        logger.info(
-            "🛠️ 首次运行：检测到 Milvus 集合不存在，正在初始化 Schema (表结构)..."
-        )
-        logger.info(f"⏳ 正在使用最短文档 (长度: {min_len}) 进行极速建表...")
-
-        # 🌟 直接使用第 1 步找好的 min_doc，无需再次遍历或调用 min()
-        vector_store = Milvus.from_documents(
-            documents=[min_doc],
-            embedding=embeddings,
-            connection_args={"host": MILVUS_HOST, "port": MILVUS_PORT},
-            collection_name=MILVUS_COLLECTION,
-            ids=[min_doc.metadata["doc_id"]],
-            drop_old=False,
-        )
-
-        # 🌟 建表成功后立即清理占位数据，确保后续 tqdm 统计 100% 对齐
-        vector_store.delete(ids=[min_doc.metadata["doc_id"]])
-        logger.info("✅ Milvus 集合初始化完成，占位数据已清理！准备全量同步...")
 
     # ================= 4. 双路独立查重断点续传 =================
     # 【优化点】：此时所有数据（包括第一条）都会经过这个循环，进度条从 0 完整跑到 100%
@@ -155,13 +143,19 @@ def _batch_hybrid_store(documents, embeddings):
             batch_ids = [doc.metadata["doc_id"] for doc in batch]
 
             # --- Milvus 查重 ---
+            # 2026-12-08：首次运行时 langchain_milvus 延迟建集合，此时 query 会报
+            # "collection not found"。新集合本来就是空的，直接当无重复处理。
             id_expr = f"doc_id in {list(batch_ids)}"
-            existing_milvus = vector_store.client.query(
-                collection_name=MILVUS_COLLECTION,
-                filter=id_expr,
-                output_fields=["doc_id"],
-            )
-            exist_milvus_ids = {row["doc_id"] for row in existing_milvus}
+            try:
+                existing_milvus = vector_store.client.query(
+                    collection_name=MILVUS_COLLECTION,
+                    filter=id_expr,
+                    output_fields=["doc_id"],
+                )
+                exist_milvus_ids = {row["doc_id"] for row in existing_milvus}
+            except Exception as e:
+                logger.warning(f"⚠️ Milvus 查重跳过（集合可能尚未创建）: {str(e)[:80]}")
+                exist_milvus_ids = set()
             todo_milvus_batch = [
                 d for d in batch if d.metadata["doc_id"] not in exist_milvus_ids
             ]
